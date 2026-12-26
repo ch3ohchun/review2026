@@ -1,5 +1,7 @@
-import type { AspectRatio, PlanetProp, QuestionItem, ReviewData } from '../types';
+import type { AspectRatio, AudienceId, PlanetProp, QuestionItem, ReviewData, ThemeId } from '../types';
 import { QUESTIONS } from '../data/questions';
+import { AUDIENCE_PRESETS } from '../data/themes';
+import { renderNonPrinceTheme } from './themeRenderers';
 
 export type SlideKind = 'intro' | 'question' | 'outro';
 
@@ -49,12 +51,22 @@ const STAR_FIELD: Star[] = (() => {
   return stars;
 })();
 
-export function buildSlides(data: ReviewData, includeUnanswered: boolean): SlideItem[] {
-  const activeQuestions = includeUnanswered
-    ? QUESTIONS
-    : QUESTIONS.filter((q) => (data.answers[q.id] ?? '').trim().length > 0);
+export function buildSlides(
+  data: ReviewData,
+  includeUnanswered: boolean,
+  audience: AudienceId = 'all'
+): SlideItem[] {
+  const preset = AUDIENCE_PRESETS.find((a) => a.id === audience);
+  const audiencePool =
+    preset && preset.questionIds.length > 0
+      ? QUESTIONS.filter((q) => preset.questionIds.includes(q.id))
+      : QUESTIONS;
 
-  const selected = activeQuestions.length > 0 ? activeQuestions : QUESTIONS.slice(0, 1);
+  const activeQuestions = includeUnanswered
+    ? audiencePool
+    : audiencePool.filter((q) => (data.answers[q.id] ?? '').trim().length > 0);
+
+  const selected = activeQuestions.length > 0 ? activeQuestions : audiencePool.slice(0, 1);
   const slides: SlideItem[] = [];
 
   slides.push({
@@ -910,8 +922,13 @@ export function renderSlideFrame(
   data: ReviewData,
   aspectRatio: AspectRatio,
   slideProgress: number, // 0..1 within current slide
-  globalTime: number
+  globalTime: number,
+  theme: ThemeId = 'little-prince'
 ): void {
+  if (theme !== 'little-prince') {
+    renderNonPrinceTheme(theme, ctx, slide, data, aspectRatio, slideProgress, globalTime);
+    return;
+  }
   const { width: w, height: h } = getCanvasDimensions(aspectRatio);
   const isVertical = aspectRatio === '9:16';
 

@@ -4,17 +4,24 @@ import {
   Film,
   Maximize2,
   Music,
+  Palette,
   Pause,
   Play,
   SkipBack,
   SkipForward,
+  Users,
   VolumeX,
   X,
 } from 'lucide-react';
-import type { AspectRatio, ReviewData, VideoSettings } from '../types';
+import type { AspectRatio, AudienceId, ReviewData, ThemeId, VideoSettings } from '../types';
+import { AUDIENCE_PRESETS, THEMES } from '../data/themes';
 import { buildSlides, getCanvasDimensions, renderSlideFrame } from '../engine/canvasRenderer';
 import { MusicBoxPlayer } from '../engine/musicBox';
-import { exportReviewVideo, type ExportProgress } from '../engine/videoExporter';
+import {
+  exportReviewVideo,
+  exportShowcaseDemoVideo,
+  type ExportProgress,
+} from '../engine/videoExporter';
 
 interface Props {
   data: ReviewData;
@@ -29,8 +36,8 @@ export const SlideshowStudio: React.FC<Props> = ({ data, settings, onChangeSetti
   const abortRef = useRef<AbortController | null>(null);
 
   const slides = useMemo(
-    () => buildSlides(data, settings.includeUnanswered),
-    [data, settings.includeUnanswered]
+    () => buildSlides(data, settings.includeUnanswered, settings.audience),
+    [data, settings.includeUnanswered, settings.audience]
   );
 
   const [slideIdx, setSlideIdx] = useState(0);
@@ -116,13 +123,21 @@ export const SlideshowStudio: React.FC<Props> = ({ data, settings, onChangeSetti
         }
       }
 
-      renderSlideFrame(ctx, currentSlide, data, settings.aspectRatio, progress, globalSec);
+      renderSlideFrame(
+        ctx,
+        currentSlide,
+        data,
+        settings.aspectRatio,
+        progress,
+        globalSec,
+        settings.theme
+      );
       rafId = window.requestAnimationFrame(loop);
     };
 
     rafId = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(rafId);
-  }, [slides, slideIdx, data, settings.aspectRatio, settings.secondsPerSlide, isPlaying]);
+  }, [slides, slideIdx, data, settings.aspectRatio, settings.secondsPerSlide, settings.theme, isPlaying]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -185,7 +200,7 @@ export const SlideshowStudio: React.FC<Props> = ({ data, settings, onChangeSetti
       const a = document.createElement('a');
       a.href = url;
       const ratioTag = settings.aspectRatio === '9:16' ? 'vertical' : 'landscape';
-      a.download = `review2026-little-prince-${ratioTag}.${result.extension}`;
+      a.download = `review2026-${settings.theme}-${settings.audience}-${ratioTag}.${result.extension}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -201,6 +216,55 @@ export const SlideshowStudio: React.FC<Props> = ({ data, settings, onChangeSetti
     }
   };
 
+  const handleExportDemo = async () => {
+    setExportError(null);
+    if (musicOn) {
+      musicRef.current?.stop();
+      setMusicOn(false);
+    }
+    if (exportedUrl) {
+      URL.revokeObjectURL(exportedUrl.url);
+      setExportedUrl(null);
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setExporting(true);
+    setExportProgress({
+      percent: 0,
+      currentSlide: 1,
+      totalSlides: 8,
+      label: '準備錄製 6 風格精華 Demo（約 25 秒）…',
+    });
+
+    try {
+      const result = await exportShowcaseDemoVideo(
+        data,
+        settings.aspectRatio,
+        (p) => setExportProgress(p),
+        controller.signal
+      );
+      const url = URL.createObjectURL(result.blob);
+      setExportedUrl({ url, ext: result.extension });
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `review2026-6styles-demo.${result.extension}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setExportError('已取消 Demo 錄製。');
+      } else {
+        setExportError(err instanceof Error ? err.message : 'Demo 錄製失敗，請重試。');
+      }
+    } finally {
+      setExporting(false);
+      abortRef.current = null;
+    }
+  };
+
   const handleCancelExport = () => {
     abortRef.current?.abort();
   };
@@ -209,9 +273,78 @@ export const SlideshowStudio: React.FC<Props> = ({ data, settings, onChangeSetti
     3.2 + 4.0 + (slides.length - 2) * settings.secondsPerSlide
   );
   const currentSlide = slides[slideIdx] ?? slides[0];
+  const currentThemeMeta = THEMES.find((t) => t.id === settings.theme) ?? THEMES[0];
+  const currentAudienceMeta =
+    AUDIENCE_PRESETS.find((a) => a.id === settings.audience) ?? AUDIENCE_PRESETS[0];
+
+  const handleSelectAudience = (audienceId: AudienceId) => {
+    const preset = AUDIENCE_PRESETS.find((a) => a.id === audienceId);
+    onChangeSettings({
+      ...settings,
+      audience: audienceId,
+      theme: preset ? preset.recommendedTheme : settings.theme,
+    });
+    setSlideIdx(0);
+  };
+
+  const handleSelectTheme = (themeId: ThemeId) => {
+    onChangeSettings({ ...settings, theme: themeId });
+  };
 
   return (
-    <div className="studio-layout">
+    <div className="studio-wrapper">
+      {/* Top Row: Audience Presets & 6 Visual Themes */}
+      <section className="picker-strip">
+        <div className="picker-section">
+          <div className="picker-title">
+            <Users size={16} className="gold-icon" />
+            <span>發佈情境（自動篩選適合題目並推薦風格）</span>
+          </div>
+          <div className="audience-row">
+            {AUDIENCE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className={`audience-pill ${settings.audience === preset.id ? 'active' : ''}`}
+                onClick={() => handleSelectAudience(preset.id)}
+                disabled={exporting}
+                title={preset.description}
+              >
+                <strong>{preset.name}</strong>
+              </button>
+            ))}
+          </div>
+          <p className="picker-hint">{currentAudienceMeta.description}</p>
+        </div>
+
+        <div className="picker-section">
+          <div className="picker-title">
+            <Palette size={16} className="gold-icon" />
+            <span>視覺風格（6 種主題即時切換）</span>
+          </div>
+          <div className="theme-grid">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`theme-card ${settings.theme === t.id ? 'active' : ''}`}
+                onClick={() => handleSelectTheme(t.id)}
+                disabled={exporting}
+              >
+                <span className="theme-swatch" style={{ background: t.previewBg }}>
+                  <span className="theme-dot" style={{ background: t.accentColor }} />
+                </span>
+                <span className="theme-info">
+                  <strong>{t.name}</strong>
+                  <small>{t.metaphor}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="studio-layout">
       {/* Live Animated Canvas Stage */}
       <div className="stage-card" ref={stageRef}>
         <div
@@ -356,8 +489,12 @@ export const SlideshowStudio: React.FC<Props> = ({ data, settings, onChangeSetti
 
         <div className="export-summary">
           <div>
-            <span>包含星球數</span>
-            <strong>{slides.length - 2} 顆星球（含首尾共 {slides.length} 幕）</strong>
+            <span>目前風格</span>
+            <strong>{currentThemeMeta.shortName}</strong>
+          </div>
+          <div>
+            <span>包含題數</span>
+            <strong>{slides.length - 2} 題（含首尾共 {slides.length} 幕）</strong>
           </div>
           <div>
             <span>預估影片長度</span>
@@ -368,10 +505,16 @@ export const SlideshowStudio: React.FC<Props> = ({ data, settings, onChangeSetti
         </div>
 
         {!exporting ? (
-          <button type="button" className="btn-gold-large" onClick={handleExportVideo}>
-            <Download size={19} />
-            生成並下載 2026 回顧影片
-          </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <button type="button" className="btn-gold-large" onClick={handleExportVideo}>
+              <Download size={19} />
+              生成並下載 2026 回顧影片
+            </button>
+            <button type="button" className="btn-outline-gold" onClick={handleExportDemo}>
+              <Film size={16} />
+              匯出 6 風格精華 Demo (25秒)
+            </button>
+          </div>
         ) : (
           <div className="export-progress-box">
             <div className="progress-top">
@@ -412,6 +555,7 @@ export const SlideshowStudio: React.FC<Props> = ({ data, settings, onChangeSetti
           安全聲明：所有文字與影片皆在你的裝置瀏覽器內本地產生，不會上傳至任何雲端伺服器。
         </p>
       </aside>
+      </div>
     </div>
   );
 };

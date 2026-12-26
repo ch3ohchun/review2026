@@ -34,6 +34,16 @@ export interface QuestionItem {
 
 export type AspectRatio = '16:9' | '9:16';
 
+export type ThemeId =
+  | 'little-prince'
+  | 'world-travel'
+  | 'taiwan-tour'
+  | 'photo-album'
+  | 'music-playlist'
+  | 'linkedin-career';
+
+export type AudienceId = 'all' | 'friends' | 'lover' | 'family' | 'work';
+
 export interface ReviewData {
   version: 1;
   year: number;
@@ -44,6 +54,8 @@ export interface ReviewData {
 }
 
 export interface VideoSettings {
+  theme: ThemeId;
+  audience: AudienceId;
   aspectRatio: AspectRatio;
   secondsPerSlide: number;
   includeUnanswered: boolean;

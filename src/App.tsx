@@ -11,6 +11,8 @@ export const App: React.FC = () => {
   const [tab, setTab] = useState<ActiveTab>('edit');
   const [data, setData] = useState<ReviewData>(() => loadReviewData());
   const [settings, setSettings] = useState<VideoSettings>({
+    theme: 'little-prince',
+    audience: 'all',
     aspectRatio: '16:9',
     secondsPerSlide: 4.5,
     includeUnanswered: false,
@@ -31,9 +33,9 @@ export const App: React.FC = () => {
               <Sparkles size={14} className="gold-icon" />
               <span>STEPH ANGO · 40 QUESTIONS YEAR-END REVIEW</span>
             </div>
-            <h1>Review 2026 · 小王子的星際回顧</h1>
+            <h1>Review 2026 · 年度回顧影片生成器</h1>
             <p className="brand-desc">
-              不用寫長文，每題一句話就好。拉著兩隻紙鶴飛過四十顆星球，把你的 2026 年譜成一部星空動畫影片。
+              不用寫長文，每題一句話就好。填寫一次 Steph Ango 的 40 個問題，一鍵切換 6 種動畫風格與 5 種發佈情境（給朋友、愛人、家人或工作社群）。
             </p>
           </div>
 
@@ -58,7 +60,7 @@ export const App: React.FC = () => {
             onClick={() => setTab('studio')}
           >
             <Film size={17} />
-            <span>2. 星空投影片 ＆ 影片匯出</span>
+            <span>2. 多風格投影片 ＆ 影片匯出</span>
           </button>
         </nav>
       </header>
